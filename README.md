@@ -1,3 +1,39 @@
+# 郝哥快跑 · 夏日追逐篇
+
+三车道 3D 跑酷。郝哥从东街瓜市出发，沿河堤跑到码头。每关都有一条适合补心的路线和一条高分险路。通过三关后，选关页会解锁一命连跑。
+
+## 怎么玩
+
+运行 `node tools/serve-dev.js` 并打开 [本地游戏](http://127.0.0.1:8787/index.html?campaign=1)。也可以把仓库完整下载到本机，用现代浏览器打开 `index.html`。右上角双人图标可以旋转、近看人物和踏板车。旧版分段与无尽游戏仍可通过 `classic.html?campaign=1` 和 `classic.html?campaign=0` 打开。
+
+| 动作 | 键盘 | 触屏 |
+| --- | --- | --- |
+| 换道、转弯、选路 | ← → 或 A D | 左右滑或点路牌 |
+| 跳木箱和推车、二段跳 | ↑ 或 W | 上滑 |
+| 钻棚、劈瓜、速降 | ↓ 或 S | 下滑 |
+| 保熟冲刺 | E | 右下角按钮 |
+| 暂停 | 空格、P、Esc | 暂停按钮 |
+| 静音 | M | 喇叭按钮 |
+
+吃瓜片攒 1 格，收金瓜攒 3 格，滑铲劈整瓜攒 6 格。攒满 12 格就能发动保熟冲刺，冲过路障并吸取附近的瓜。红叉货车不能跳过。到站、无伤和收齐三颗金瓜各奖一星。成绩保存在当前浏览器。
+
+## 开发与验证
+
+- `summer/course.js` 管理三关路线、两条分支、碰撞和计分。其余游戏脚本也在 `summer/` 下。
+- 角色复用已有 `assets/published/cast.js`、`js/models.js` 和 `js/animations.js`。Three.js 及加载器来自仓库内的 `js/vendor/`。见 [Three.js 许可](js/vendor/THREE-LICENSE.txt)。
+- 打包使用新的输出文件名。浏览器测试需要 Python Playwright 和本机 Chrome。
+
+```sh
+node tools/build-single-file.js dist/summer.html --campaign
+node tools/test-summer-routes.js
+python tools/test-summer.py dist/summer.html
+python tools/test-summer.py dist/summer.html --touch
+```
+
+## 旧版说明存档
+
+下方为原版操作记录。旧版页面对应 `classic.html`，线上版本由主分支决定，可能与开发分支不同。
+
 # 郝哥快跑 · Run Haoge Run
 
 《郝哥快跑》是一款 3D 三车道追逃游戏。郝哥要从市集一路跑过老街和后巷，完成每段目标并抵达出口。

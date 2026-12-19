@@ -1,269 +1,151 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#169bdd">
 <link rel="icon" href="data:,">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>郝哥快跑 · 这瓜保熟吗？</title>
-<link rel="stylesheet" href="css/style.css?v=cam20261124">
-<link rel="stylesheet" href="css/street-ui.css?v=7">
+<title>郝哥快跑 · 夏日追逐篇</title>
 <script>
-  window.HAOGE_SOURCE_ONLY = true;
-  window.HAOGE_ENABLE_VOICES = true;
-  window.HAOGE_CAMPAIGN = new URLSearchParams(location.search).get('campaign') !== '0';
-  window.HAOGE_PUBLISH_CAST = true;
-  if (window.HAOGE_CAMPAIGN) {
-    document.documentElement.classList.add('street-ui', 'street-campaign');
+  window.HAOGE_CAMPAIGN = true;
+  /* SUMMER_BUILD */
+  const params = new URLSearchParams(location.search);
+  if (!window.SUMMER_PACKED && (params.get('campaign') === '0' || params.get('classic') === '1')) {
+    if (!params.has('campaign')) params.set('campaign','1');
+    location.replace('classic.html?' + params);
+  }
+  if (location.origin === 'https://rose-mys.github.io' && location.pathname.startsWith('/run-haoge-run/')) {
+    const analytics = document.createElement('script');
+    analytics.dataset.goatcounter = 'https://rose-mys.goatcounter.com/count';
+    analytics.async = true;
+    analytics.src = 'https://gc.zgo.at/count.js';
+    document.head.appendChild(analytics);
   }
 </script>
-<script>
-if (location.origin === 'https://rose-mys.github.io' &&
-    location.pathname.startsWith('/run-haoge-run/')) {
-  const analytics = document.createElement('script');
-  analytics.dataset.goatcounter = 'https://rose-mys.goatcounter.com/count';
-  analytics.async = true;
-  analytics.src = 'https://gc.zgo.at/count.js';
-  document.head.appendChild(analytics);
-}
-</script>
+<link rel="stylesheet" href="summer/game.css">
 </head>
 <body>
-<div id="game-container"></div>
-<div id="streetLoadStatus" class="street-load" role="status" hidden></div>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 32 32"><path d="M8 4L27 16 8 28Z" fill="currentColor"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 32 32"><path d="M3 12H9L17 5V27L9 20H3Z" fill="currentColor"/><path d="M22 11Q26 16 22 21M26 7Q34 16 26 25" fill="none" stroke-width="3" stroke="currentColor" stroke-linecap="round"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 32 32"><path d="M3 12H9L17 5V27L9 20H3Z" fill="currentColor"/><path d="M22 12L30 20M22 20L30 12" fill="none" stroke-width="3" stroke="currentColor" stroke-linecap="round"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 32 32"><path d="M7 5H14V27H7ZM19 5H26V27H19Z" fill="currentColor"/></symbol>
+  <symbol id="i-map" viewBox="0 0 32 32"><path d="M2 7L11 4 21 8 30 5V25L21 28 11 24 2 27ZM11 4V24M21 8V28" stroke="currentColor" stroke-linejoin="round" stroke-width="3" fill="none"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 32 32"><path d="M16 29 4 17C-4 8 8-2 16 7C24-2 36 8 28 17Z" fill="currentColor" stroke="#161e3b" stroke-width="2.3"/><path d="M6 12Q6 8 10 8" fill="none" stroke="white" stroke-linecap="round" stroke-width="2.5"/></symbol>
+  <symbol id="i-gold" viewBox="0 0 32 32"><circle cx="15" cy="17" r="13.4" fill="#ffca23" stroke="#332342" stroke-width="2"/><path d="M15 4Q3 16 15 30M16 4Q28 16 16 30" fill="none" stroke="#ec8617" stroke-width="3"/><path d="M9 11L12 8" stroke="#fff" stroke-linecap="round" stroke-width="3"/><path d="M25 0L27 6L32 8L27 10L25 16L23 10L18 8L23 6Z" fill="#fff9ba"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 32 32"><path d="M15 1H27L19 12H29L8 32 12 19H3Z" fill="currentColor"/></symbol>
+</svg>
 
-<div id="hud" class="hidden">
-  <div class="hud-left">
-    <div class="hud-score">得分 <span id="score">0</span></div>
-    <div class="hud-row">距离 <span id="dist">0</span> m</div>
-    <div class="hud-row">西瓜 <span id="melons">0</span></div>
-    <div class="hud-row">速度 <span id="speed">0</span></div>
-  </div>
-  <div id="chaseWrap" class="chase-wrap">
-    <span class="chase-label">华强</span>
-    <div id="chaseBar" class="chase-bar"><div id="chaseFill" class="chase-fill"></div></div>
-  </div>
-  <div id="invulnTag" class="invuln-tag hidden">无敌中</div>
-  <div class="hud-right">
-    <div class="hud-row">最高 <span id="best">0</span></div>
-    <div class="skill-wrap">
-      <div id="skillSlots" class="skill-slots">
-        <div class="skill-slot"></div>
-        <div class="skill-slot"></div>
-      </div>
-      <button id="skillBtn" class="skill-btn" disabled>保熟！<span class="skill-key">E</span></button>
+<canvas id="track" aria-label="三车道跑酷，左右滑动换道，上滑跳跃，下滑滑铲" hidden></canvas>
+<main id="home">
+  <div id="cover"></div>
+  <div class="billboard">
+    <h1 aria-label="郝哥快跑">
+      <svg viewBox="0 0 370 285" class="logo" role="img" aria-label="郝哥快跑">
+        <defs>
+          <linearGradient id="sugar" x2="0" y2="1"><stop offset=".52" stop-color="#fffdf3"/><stop offset=".54" stop-color="#ffedbf"/><stop offset="1" stop-color="#ffd795"/></linearGradient>
+          <linearGradient id="lemon" x2="0" y2="1"><stop offset=".49" stop-color="#fff477"/><stop offset=".50" stop-color="#ffd42a"/><stop offset="1" stop-color="#ff991b"/></linearGradient>
+          <!-- Lettering in two interlocked, slanted rows. -->
+          <g id="hao" fill-rule="evenodd">
+            <path d="M2 12H23V1L41 0V11L62 10V27H41V34L66 33V50L52 51V93L45 101H30L27 84L35 85V51H30C29 74 26 86 13 101L2 91C12 79 15 67 15 51H0V34H23V28L2 29Z"/>
+            <path d="M3 57L15 60L10 80L-3 77ZM53 56L65 53L72 78L58 83Z"/>
+            <path d="M68 4L105 2L106 18L96 41Q111 55 105 77Q101 85 86 85L82 67Q97 69 81 44L89 20H83V99L67 100Z"/>
+          </g>
+          <g id="ge" fill-rule="evenodd">
+            <path d="M1 3L104 0V15H93V41L88 47H71L67 33H76V15H1ZM12 19H66V44H12ZM28 29V34H49V29Z"/>
+            <path d="M-1 49L106 46V62H93V94L86 101L64 102L60 86H75V62L-1 65ZM10 67L65 65V94H27V99L9 100ZM27 77V83H48V77Z"/>
+          </g>
+          <g id="kuai">
+            <path d="M3 19L16 20L13 57L-1 55ZM18 0H35V22L43 18L51 39L39 44L35 34V100H17Z"/>
+            <path d="M44 14H61V0H79V13L101 12V44H109V61H81Q89 78 112 86L100 102Q78 93 70 76Q63 91 44 102L33 88Q54 76 58 62H38V45H60V30H44ZM78 30V45H85V30Z" fill-rule="evenodd"/>
+          </g>
+          <g id="pao" fill-rule="evenodd">
+            <path d="M2 5L48 3V41H35V50H47V66H35V78L47 76V91L0 101L-2 85L3 84V49H16V82L20 81V41H2ZM18 18V27H32V18Z"/>
+            <path d="M61 -2L80 1L77 11L107 10L104 63L99 69H85L82 56H89L90 26H69L65 32H85V66H66V79Q66 84 70 84H89Q94 84 94 71L110 75Q109 100 96 100H60Q50 100 50 90V52H70V46H51V39L42 31Q56 20 61 -2Z"/>
+          </g>
+          <g id="topRow"><use href="#hao"/><use href="#ge" x="111"/></g>
+          <g id="botRow"><use href="#kuai"/><use href="#pao" x="112"/><path d="M242 2L267 -3L249 66L232 67ZM230 76L252 75L247 96L225 99Z"/></g>
+        </defs>
+        <g transform="translate(78,46) rotate(-8) skewX(-15) scale(1.14,1.04)" stroke-linejoin="round">
+          <path fill="#111b36" d="M-61 46L251 -4 225 46 97 114 -49 109 33 66Z M-33 92L180 49 220 186 -83 204 -39 158 -98 154 -10 134Z"/>
+          <path fill="#fff8d4" d="M-59 58L33 44 6 57ZM-73 173L22 157 11 166ZM-31 29L33 21 2 29Z"/>
+          <g stroke="#101b36" stroke-width="13" fill="#121c37">
+            <use href="#topRow" x="4" y="7"/><use href="#botRow" x="-17" y="111"/>
+            <use href="#topRow"/><use href="#botRow" x="-21" y="104"/>
+          </g>
+          <use href="#topRow" fill="url(#sugar)" stroke="#fffdf1" stroke-width="1.7"/>
+          <use href="#botRow" x="-21" y="104" fill="url(#lemon)" stroke="#fff176" stroke-width="1.6"/>
+          <path d="M-34 222Q99 197 238 207L171 214 206 216Q91 217 -43 236L-20 225Z" fill="#f34023" stroke="#172040" stroke-width="4"/>
+          <path d="M228 51L251 26 244 59ZM219 35L224 10 232 14Z" fill="#ffe148" stroke="#182440" stroke-width="3.5"/>
+        </g>
+      </svg>
+    </h1>
+    <div class="slogan">这瓜保熟吗？</div>
+    <div class="main-actions">
+      <button id="startBtn" class="primary"><svg><use href="#i-play"/></svg><span>开跑！</span></button>
+      <button id="mapBtn" class="secondary"><svg><use href="#i-map"/></svg>选关</button>
     </div>
-    <button id="muteBtn" class="icon-btn" title="静音 (M)">🔊</button>
-    <button id="pauseBtn" class="icon-btn" title="暂停 (空格)">⏸</button>
+    <p id="loading" role="status">瓜摊准备中…</p>
   </div>
-</div>
-
-<section id="chapterHud" class="chapter-hud" aria-label="本段目标" hidden>
-  <h2 id="chapterHudTitle"></h2>
-  <div class="chapter-hud-row"><span id="chapterHudGoal"></span><span id="chapterHudTime" aria-label="已跑时间">0:00</span><span id="chapterHudExit"></span></div>
-  <progress id="chapterProgress" max="1" value="0" aria-label="本段路线进度"></progress>
-  <div id="chapterTurnGuide"></div>
+  <div class="corner" id="homeTools">
+    <button id="castBtn" class="round" aria-label="人物" title="人物" disabled><svg viewBox="0 0 32 32" fill="currentColor"><circle cx="13" cy="10" r="6"/><path d="M2 28v-3a11 8 0 0 1 22 0v3ZM21 5a6 6 0 0 1 0 12Q26 10 21 5M23 18Q31 18 31 27H26Q27 21 23 18"/></svg></button>
+    <button class="round sound" aria-label="关闭声音" title="声音 M"><svg><use href="#i-sound"/></svg></button>
+    <button id="helpBtn" title="玩法说明" class="round" aria-label="玩法说明">?</button>
+  </div>
+  <footer><span>明月淞间照 制作</span><a href="classic.html?campaign=1" id="classicLink">原版入口 ↗</a></footer>
+</main>
+<section id="cast" hidden aria-label="人物">
+  <button id="castBack" class="round" aria-label="返回主页">×</button>
+  <div class="castPanel">
+    <div class="castLine"><b id="castName">郝哥</b><button id="castOther">切到华强</button></div>
+    <p id="castText"></p>
+    <div class="castActions">
+      <button id="spinLeft" aria-label="向左转">↶</button>
+      <button id="castZoom">近看</button>
+      <button id="spinRight" aria-label="向右转">↷</button>
+    </div>
+  </div>
 </section>
-
-<div id="bubble" class="bubble hidden"></div>
-
-<div id="eggToast" class="egg-toast hidden"></div>
-
-<div id="tipBox" class="tip hidden"></div>
-
-<div id="vignette"></div>
-
-<div id="goldFlash"></div>
-
-<div id="creditLine">作者：明月淞间照</div>
-
-<button id="skipBtn" class="btn skip-btn hidden">跳过结尾</button>
-<div id="skipHint" class="skip-hint hidden">结尾可跳过<span class="skip-key">（Enter/空格）</span></div>
-
-<div id="introScreen" class="screen hidden">
-  <div class="panel intro-panel">
-    <div class="story-step">
-      <div class="story-title">郝哥快跑</div>
-      <p class="story-text">郝哥的瓜摊今天来了位老主顾，点名要买最保熟的瓜。</p>
-    </div>
-    <div class="story-step hidden">
-      <div class="story-title">这瓜保熟吗？</div>
-      <p class="story-text">华强压低声音问。郝哥拍着胸脯保证：保熟！</p>
-    </div>
-    <div class="story-step hidden">
-      <div class="story-title">开跑！</div>
-      <p class="story-text">话音未落，华强掏出了刀。郝哥撒腿就跑，别被追上！</p>
-    </div>
-    <div class="intro-actions">
-      <button id="introSkip" class="btn btn-ghost">跳过</button>
-      <button id="introNext" class="btn">下一步</button>
-    </div>
+<section id="hud" hidden aria-label="比赛信息">
+  <div class="status">
+    <div class="scoreboard"><b id="score">0</b><span class="gold"><svg><use href="#i-gold"/></svg><b id="gold">0/3</b></span></div>
+    <div id="hearts" aria-label="还有三次机会"><svg><use href="#i-heart"/></svg><svg><use href="#i-heart"/></svg><svg><use href="#i-heart"/></svg></div>
+    <div id="combo" hidden></div>
   </div>
-</div>
-
-<div id="startScreen" class="screen">
-  <div class="panel">
-    <h1 class="title">郝哥快跑</h1>
-    <div class="subtitle">这瓜保熟吗？</div>
-    <div class="best-line">历史最高 <span id="bestStart">0</span></div>
-    <div id="careerSummary" class="career-summary"></div>
-    <button id="startBtn" class="btn">开始跑！</button>
-    <div class="menu-sub-actions">
-      <button id="eggBtn" class="btn btn-small">彩蛋图鉴</button>
-      <button id="helpBtn" class="btn btn-small">玩法说明</button>
-      <button id="voiceBtn" class="btn btn-small">语音包</button>
-      <button id="prequelBtn" class="btn btn-small">前情提要</button>
-      <button id="modeSwitchBtn" class="btn btn-small">切换模式</button>
+  <div class="progress"><div class="stage"><b id="location"></b><span id="left"></span></div>
+    <div class="rail"><div id="distance"></div><i id="forkMark"></i></div>
+  </div>
+  <div class="corner">
+    <button class="round sound" aria-label="关闭声音" title="声音 M"><svg><use href="#i-sound"/></svg></button>
+    <button class="round" id="pauseBtn" aria-label="暂停" title="暂停 P"><svg><use href="#i-pause"/></svg></button>
+  </div>
+  <div id="sign" hidden><button id="goLeft"></button><button id="goRight"></button></div>
+  <div id="notice" role="status" hidden></div>
+  <div id="prompt" hidden></div>
+  <button id="skill" aria-label="保熟冲刺"><span id="juice"></span><svg><use href="#i-bolt"/></svg><b id="skillWord">保熟</b><span id="charge"></span></button>
+</section>
+<div id="flash"></div><div id="burst"></div>
+<dialog id="modal" aria-labelledby="panelTitle">
+  <div id="inner">
+    <div id="story" hidden></div>
+    <div class="paper">
+      <h2 id="panelTitle"></h2>
+      <div id="content"></div>
+      <div id="actions"></div>
     </div>
-    <button id="chapterNewRun" class="btn btn-small" hidden>从第一段开始</button>
+    <button id="close" class="round" aria-label="关闭">×</button>
   </div>
-</div>
-
-<div id="eggModal" class="screen hidden">
-  <div class="panel egg-panel">
-    <h2 class="egg-title">彩蛋图鉴 · 生涯战绩</h2>
-    <div id="careerGrid" class="career-grid"></div>
-    <div id="eggProgress" class="egg-progress"></div>
-    <div id="eggGrid" class="egg-grid"></div>
-    <button id="eggClose" class="btn btn-small">返回</button>
-  </div>
-</div>
-
-<div id="helpModal" class="screen hidden">
-  <div class="panel help-panel">
-    <h2 class="help-title">玩法说明</h2>
-    <div class="help-box">
-      <div class="legend">
-        <div class="legend-item">🟢 你操控：郝哥（白背心卖瓜老板）</div>
-        <div class="legend-item">🔴 追赶你：华强（黑皮夹克 + 刀）</div>
-      </div>
-      <div class="items">
-        <div class="item-title">道 具</div>
-        <div class="item-row">
-          <div class="item">
-            <img id="iconMelon" alt="西瓜">
-            <div class="item-name">西瓜</div>
-            <div class="item-desc">+1 分</div>
-          </div>
-          <div class="item">
-            <img id="iconGold" alt="金西瓜">
-            <div class="item-name">金西瓜</div>
-            <div class="item-desc">+20 分</div>
-          </div>
-          <div class="item">
-            <img id="iconCert" alt="保熟卡">
-            <div class="item-name">保熟卡</div>
-            <div class="item-desc">+10 分 · 可存 2 张<br>按 E 释放：击退华强<br>+ 金身加速</div>
-          </div>
-        </div>
-      </div>
-      <div class="controls">
-        <div class="ctrl street-only">路口出现转向提示后，沿箭头方向滑动或按方向键。</div>
-        <div class="ctrl chapter-only">每段先完成上方目标，再跑过出口。通过后可从下一段继续。</div>
-        <div class="ctrl">← → / A D · 换道</div>
-        <div class="ctrl">↑ / W · 跳跃（可二段跳，空中可换道）</div>
-        <div class="ctrl">空格 · 暂停</div>
-        <div class="ctrl">↓ / S · 滑铲</div>
-        <div class="ctrl">E / 技能按钮 · 释放保熟技能</div>
-        <div class="ctrl chapter-only">保熟：短暂加速并拉开与华强的距离</div>
-        <div class="ctrl chapter-legacy">大招：小弟抡铁锤把华强打飞出屏幕</div>
-        <div class="ctrl">华强距离条：绿色安全 / 黄色危险 / 红色快被抓 · 保熟卡按 E 推远</div>
-        <div class="ctrl ctrl-touch">手机：左右滑换道 · 上滑跳 · 下滑铲</div>
-        <div class="ctrl street-turn-help">弯口有路面箭头。提示变绿时点转弯按钮、按对应方向键或向该方向滑动。</div>
-      </div>
-      <div class="hint">瓜摊只能跳过去！晾衣杆：滑铲或跳过去！横穿三轮车：看准空隙换道或跳过去！路过大妈（相邻车道）郝哥会喊萨日朗！华强路过一家三口会喊华强/哎华强！撞到东西华强会追近，被抓住就完了！</div>
-      <div class="credit">灵感致敬电视剧《征服》(2003) 经典场面</div>
-      <button id="introReplay" class="btn btn-small">再看一遍开场</button>
-      <button id="tipReplay" class="btn btn-small chapter-legacy">重看新手提示</button>
-    </div>
-    <button id="helpClose" class="btn btn-small">返回</button>
-  </div>
-</div>
-
-<div id="overScreen" class="screen hidden">
-  <div class="panel over-panel">
-    <h2 class="over-title">萨日朗！萨日朗！</h2>
-    <div class="over-stats">
-      <div class="stat"><span class="label">得分</span><span id="overScore">0</span></div>
-      <div class="stat"><span class="label">距离</span><span id="overDist">0</span> m</div>
-      <div class="stat"><span class="label">西瓜</span><span id="overMelons">0</span></div>
-      <div class="stat"><span class="label">最高分</span><span id="overBest">0</span></div>
-    </div>
-    <div id="newRecord" class="record hidden">🎉 新纪录！</div>
-    <button id="restartBtn" class="btn">再来一局</button>
-  </div>
-</div>
-
-<div id="pauseScreen" class="screen hidden">
-  <div class="panel pause-panel">
-    <h2 class="pause-title">已暂停</h2>
-    <p class="pause-sub">喘口气，再接着跑</p>
-    <div class="pause-actions">
-      <button id="resumeBtn" class="btn">继续游戏</button>
-      <button id="pauseEggBtn" class="btn">彩蛋图鉴</button>
-      <button id="pauseHelpBtn" class="btn">玩法说明</button>
-      <button id="pauseVoiceBtn" class="btn">语音包</button>
-      <button id="pauseRestartBtn" class="btn btn-small">重新开始</button>
-    </div>
-  </div>
-</div>
-
-<div id="voiceModal" class="screen hidden">
-  <div class="panel voice-panel">
-    <h2 class="egg-title">语音包管理</h2>
-    <p class="voice-sub">支持试听、单条替换与批量导入本地音频（MP3/WAV/OGG/M4A），保存于本机浏览器。</p>
-    <div class="voice-batch-bar">
-      <button id="voiceBatchBtn" type="button" class="btn btn-small">批量导入音频</button>
-      <span id="voiceBatchStatus" class="voice-trig"></span>
-      <input id="voiceBatchInput" type="file" multiple accept="audio/*,.mp3,.wav,.ogg,.m4a" hidden>
-    </div>
-    <div id="voiceList" class="voice-list"></div>
-    <div class="voice-actions">
-      <button id="voiceResetAll" class="btn btn-small">全部恢复默认</button>
-      <button id="voiceClose" class="btn btn-small">返回</button>
-    </div>
-  </div>
-</div>
-
-<div id="chapterScreen" class="screen hidden" role="dialog" aria-modal="true" aria-labelledby="chapterTitle">
-  <div class="panel chapter-panel">
-    <h2 id="chapterTitle" class="over-title"></h2>
-    <p id="chapterDetail"></p>
-    <button id="chapterNextBtn" class="btn">下一段</button>
-  </div>
-</div>
-
-<script src="js/vendor/three.min.js?v=3"></script>
-<script src="js/vendor/GLTFLoader.js?v=3"></script>
-<script src="js/config.js?v=5"></script>
-<script src="js/audio.js?v=8"></script>
-<script src="js/characters.js?v=drama20261124"></script>
-<script src="js/toon.js?v=3"></script>
-<script>
-  window.HAOGE_PUBLISH_CAST_URL = 'assets/published/cast.js?v=astra20261125';
-  if (window.HAOGE_CAMPAIGN) {
-    document.getElementById('startBtn').disabled = true;
-    const status = document.getElementById('streetLoadStatus');
-    status.textContent = '正在下载角色模型…';
-    status.hidden = false;
-  }
-</script>
-<script src="js/models.js?v=astra20261125"></script>
-<script src="js/animations.js?v=3"></script>
-<script src="js/obstacles.js?v=3"></script>
-<script src="js/street-pedestrian.js?v=3"></script>
-<script src="js/street-crowd.js?v=3"></script>
-<script src="js/street-items.js?v=1"></script>
-<script src="js/model-switch.js?v=3"></script>
-<script src="js/street-art.js?v=astra20261125"></script>
-<script src="js/street-elephant.js?v=scene20261125"></script>
-<script src="js/street-route.js?v=astra20261125"></script>
-<script src="js/street-campaign.js?v=6"></script>
-<script src="js/street-cast.js?v=1"></script>
-<script src="js/street-bgm.js?v=1"></script>
-<script src="js/street-feedback.js?v=1"></script>
-<script src="js/legacy-scenery.js?v=1"></script>
-<script src="js/ui-modals.js?v=2"></script>
-<script src="js/street-prequel.js?v=3"></script>
-<script src="js/game.js?v=blood20261125"></script>
+</dialog>
+<noscript>请在支持 JavaScript 的浏览器中打开游戏。</noscript>
+<script src="js/vendor/three.min.js"></script>
+<script src="js/vendor/GLTFLoader.js"></script>
+<script src="assets/published/cast.js"></script><script>window.HAOGE_PUBLISH_CAST=true;</script>
+<script src="js/models.js"></script>
+<script src="js/animations.js"></script>
+<script src="summer/course.js"></script>
+<script src="summer/art.js"></script>
+<script src="summer/scene.js"></script>
+<script src="summer/sound.js"></script>
+<script src="summer/game.js"></script>
 </body>
 </html>
