@@ -96,8 +96,8 @@ footer a {color:white;text-decoration:none;background:#0e1e36b0;padding:7px 13px
 #forkMark {position:absolute;top:-2px;width:3px;height:11px;background:white}
 #skill {position:absolute;bottom:calc(var(--bottom) + 7px);right:var(--right);font-size:clamp(17px,2.56vh,29px);padding:0 .87em;height:3.22em;color:white;overflow:hidden;isolation:isolate;background:#101d39ed;border-color:var(--ink);box-shadow:0 .2em 0 var(--ink),inset 0 0 0 2px #ffffff73;transform:skew(-6deg)}
 #skill svg {color:var(--sun)}
-#skill.ready {color:var(--ink);animation:pulse .72s infinite alternate}
-#skill.ready svg {color:var(--hot)}
+#skill.ready {color:var(--ink);outline:3px solid #fff8;transition:transform .14s,filter .14s}
+#skill.ready svg {color:var(--hot);animation:pulse .61s ease-in-out infinite alternate}
 #skill.power {color:var(--ink)}
 #juice {position:absolute;inset:0 auto 0 0;width:0;z-index:-1;background:#097989}
 #skill.ready #juice,#skill.power #juice {background:var(--sun)}
@@ -114,7 +114,7 @@ footer a {color:white;text-decoration:none;background:#0e1e36b0;padding:7px 13px
 #burst.show {opacity:1;animation:rush .32s infinite alternate}
 @keyframes rush {to{transform:scale(1.09)}}
 @keyframes pop {from{scale:.7;opacity:.3}}
-@keyframes pulse {to{box-shadow:0 4px 0 var(--ink),0 0 0 5px #fff8,0 0 32px #ffaa18}}
+@keyframes pulse {to{transform:scale(1.21) rotate(5deg)}}
 @keyframes impact {from{box-shadow:inset 0 0 14vh 3vh #ff2020c4}to{box-shadow:inset 0 0 6vh #ef3a2100}}
 
 @media(max-width:680px) {
@@ -228,6 +228,12 @@ h2 {margin:0 44px .64em 0;font-size:clamp(25px,4vh,38px);font-weight:1000;line-h
 
 #cast {position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#121d3855,transparent 52%)}
 #cast button {pointer-events:auto}
+.castTabs {position:absolute;left:var(--left);top:var(--top);display:flex;gap:3px;background:var(--ink);border:4px solid var(--ink);border-radius:16px;box-shadow:0 3px 0 var(--ink)}
+.castTabs button {color:var(--cream);background:none;box-shadow:none;min-height:clamp(34px,5.1vh,58px);font-size:clamp(15px,2vh,21px);border:0;border-radius:11px;min-width:4.65em}
+.castTabs [aria-pressed=true] {background:var(--sun);color:var(--ink)}
+#placeSteps {display:flex;gap:5px;margin:0 0 16px}
+#placeSteps button {border-radius:6px;font:italic 900 14px Arial,sans-serif;flex:1;padding:0;min-width:0;min-height:32px;background:white;border-width:2px;box-shadow:0 2px 0 var(--ink)}
+#placeSteps button[aria-pressed=true] {color:var(--cream);background:var(--ink)}
 #castBack {position:absolute;right:var(--right);top:var(--top)}
 .castPanel {position:absolute;left:6%;top:50%;transform:translateY(-50%);background:var(--cream);border:4px solid var(--ink);border-radius:23px;padding:clamp(15px,3.4vmin,34px);width:min(38%,435px);box-shadow:0 7px var(--ink)}
 .castLine,.castActions {display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -236,12 +242,23 @@ h2 {margin:0 44px .64em 0;font-size:clamp(25px,4vh,38px);font-weight:1000;line-h
 .castPanel button {font-size:clamp(14px,2.1vmin,20px);border-width:3px;box-shadow:0 3px var(--ink);border-radius:11px;background:var(--sun)}
 .castActions button {flex:1;font-size:22px;background:white}
 #castZoom {font-size:16px;flex:2;background:var(--hot);color:white}
+#castDetail {font-size:16px;flex:2;background:var(--sun)}
+.castActions>button {min-width:36px;padding:0 .28em;white-space:nowrap}
+@media(max-width:345px){.castActions{gap:6px}.castTabs button{min-width:4em}}
 @media(max-aspect-ratio:91/100) {
   .castPanel {top:auto;bottom:var(--bottom);left:50%;transform:translateX(-50%);width:min(92%,430px);padding:13px 17px}
   .castPanel p {line-height:1.48;margin:8px 0 10px}
   .castPanel button {min-height:35px}
 }
 @media(max-height:420px) {
-  .castPanel {width:43%;left:3%;padding:13px 16px}
+  .castPanel {width:43%;left:3%;padding:10px 14px;top:56%}
+  .castPanel p {line-height:1.38;margin:8px 0}
+  .castLine b {font-size:clamp(19px,4vw,25px)}
+  #placeSteps {margin-bottom:10px}
   .castPanel button {min-height:35px}
+}
+@media(max-width:375px){
+  .castPanel {padding:11px 12px}
+  .castLine b {font-size:23px}
+  .castLine button {padding:0 .52em}
 }

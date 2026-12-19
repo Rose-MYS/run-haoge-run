@@ -31,15 +31,8 @@ function dataUrl(assetPath, mimeType) {
 }
 
 if (summer) {
-  // On the public branch the two original models already live in cast.js.
-  const publicCast = path.join(root,'assets/published/cast.js');
-  if (fs.existsSync(publicCast) && !fs.existsSync(path.join(root,'assets/models/haoge-reviewed.glb'))) {
-    html = html.replace('<script src="assets/published/cast.js"></script>', '');
-    html = html.replace('/* SUMMER_BUILD */', () =>
-      'window.SUMMER_PACKED=true;window.HAOGE_PUBLISH_CAST=true;\n' + fs.readFileSync(publicCast,'utf8') + '\n');
-  } else {
-    html = html.replace('/* SUMMER_BUILD */', 'window.SUMMER_PACKED=true;');
-  }
+  html = html.replace('<script src="assets/published/summer.js"></script>', '');
+  html = html.replace('/* SUMMER_BUILD */', ()=>'window.SUMMER_PACKED=true;\n'+require('./summer-pack')());
   html = html.replace(/<link rel="stylesheet" href="summer\/game.css">/, () => {
     const css = fs.readFileSync(path.join(root,'summer/game.css'),'utf8')
       .replace(/url\(([\w-]+\.jpg)\)/g, (_,image) => 'url('+ dataUrl('summer/'+image,'image/jpeg') +')');
@@ -65,11 +58,6 @@ html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, src) => {
   if (file === 'js/model-switch.js') return '';
 
   let js = fs.readFileSync(path.join(root, file), 'utf8');
-  if (file === 'summer/scene.js') {
-    const bike = 'assets/models/scooter-jia-e7168.glb';
-    const gz = require('node:zlib').gzipSync(fs.readFileSync(path.join(root,bike)), {level:9});
-    js = js.replace(bike, 'data:application/gzip;base64,' + gz.toString('base64'));
-  }
   if (file === 'summer/sound.js') {
     js = js.replace(/'(assets\/audio\/[\w-]+\.mp3)'/g,
       (_,asset) => "'" + dataUrl(asset,'audio/mpeg') + "'");
@@ -79,8 +67,7 @@ html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, src) => {
       return "registerVoice(" + name + ", '" + dataUrl('assets/audio/' + file, 'audio/mpeg') + "'" + (stack || '') + ")";
     });
   }
-  if (!sourceOnly && !procedural && file === 'js/models.js' &&
-      !(summer && html.includes('window.HAOGE_PUBLISH_CAST=true'))) {
+  if (!summer && !sourceOnly && !procedural && file === 'js/models.js') {
     if (campaign) {
       js = js.replace(/'(assets\/models\/haoge-reviewed\.glb)'/, (match, asset) =>
         "'" + dataUrl(asset, 'model/gltf-binary') + "'");

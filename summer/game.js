@@ -112,28 +112,94 @@
     $('burst').className=$('flash').className='';
     homeLabel();
   }
-  let person=0,angle=0,zoom=false;
+  let person=0,angle=0,zoom=false,place=-1,tilt=0,exhibit=null,detail=false;
+  let castTime=0,castFrame=0;
+  const still=matchMedia('(prefers-reduced-motion: reduce)');
+  function idlePortrait(ms) {
+    if(mode!=='cast')return;
+    if(!still.matches && !point && !document.hidden && place<0 && !detail && ms-castFrame>=1000/30){
+      castFrame=ms;
+      view.portrait(person,angle,zoom,false,0,(ms-castTime)/1000);
+    }
+    raf=requestAnimationFrame(idlePortrait);
+  }
+  const places=SummerShowcase.places;
+  places.forEach((def,i)=>{
+    const btn=document.createElement('button');
+    btn.setAttribute('aria-label',def.name);
+    btn.title=def.name;
+    btn.textContent=String(i+1).padStart(2,'0');
+    tap(btn,()=>showPlace(i));
+    $('placeSteps').append(btn);
+  });
+  function showPlace(i) {
+    const street=i>=0;
+    place=i;zoom=false;detail=false;tilt=0;
+    $('castDetail').hidden=street;
+    $('peopleTab').setAttribute('aria-pressed',String(!street));
+    $('placesTab').setAttribute('aria-pressed',String(street));
+    $('placeSteps').hidden=!street;
+    Array.from($('placeSteps').children).forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+    angle=street?places[i].angle:person?.46:-.18;
+    portrait();
+  }
   function portrait() {
-    view.portrait(person,angle,zoom);
+    if(place>=0) {
+      if(!exhibit)exhibit=SummerShowcase.create(view.renderer);
+      exhibit.draw(place,angle,tilt,zoom);
+      text('castName',places[place].name);
+      text('castOther','下一处');
+      text('castZoom',zoom?'全景':'近看');
+      text('castText',places[place].line);
+      return;
+    }
+    view.portrait(person,angle,zoom,detail,tilt);
     text('castName',person?'刘华强':'郝哥');
     text('castOther',person?'切到郝哥':'切到华强');
     text('castZoom',zoom?'全身':'近看');
+    text('castDetail',detail?'全身':person?'车头':'金表');
     text('castText',person?'黑衣短寸，骑着冀A·E7168。他只问了句“这瓜保熟吗？”':'东街瓜摊老板，戴一块大金表。今天收摊比谁都快。');
   }
-  function openCast() {
+  function openCast(target='') {
     if(!loaded)return;
-    mode='cast';angle=-.18;person=0;zoom=false;
+    mode='cast';person=target==='huaqiang'?1:0;
     $('home').hidden=true;track.hidden=$('cast').hidden=false;
+    showPlace(target==='market'?0:target==='ferry'?5:-1);
+    if(target==='haoge'||target==='huaqiang'){
+      zoom=true;angle=person?.329:-.15;portrait();
+    }
+    castTime=castFrame=performance.now();
+    raf=requestAnimationFrame(idlePortrait);
+  }
+  function turnActor(delta,dy=0) {
+    angle+=place>=0?-delta:delta;
+    if(place>=0)tilt=C.clamp(tilt+dy,-.43,1.1);
+    else if(detail){
+      tilt=C.clamp(tilt+dy,-.48,.842);
+      angle=person?C.clamp(angle,-1.05,1.05):C.clamp(angle,-2.35,-.34);
+    }
     portrait();
   }
-  function turnActor(delta) {angle+=delta;portrait();}
   function returnFromCast() {view.resize();home();}
-  $('castBtn').onclick=openCast;
-  $('castOther').onclick=()=>{person=1-person;angle=person?.46:-.18;portrait();};
-  $('castZoom').onclick=()=>{zoom=!zoom;portrait();};
-  $('spinLeft').onclick=()=>turnActor(-.52);
-  $('spinRight').onclick=()=>turnActor(.52);
-  $('castBack').onclick=returnFromCast;
+  tap($('castBtn'),openCast);
+  tap($('peopleTab'),()=>showPlace(-1));
+  tap($('placesTab'),()=>showPlace(0));
+  tap($('castOther'),()=>{
+    if(place>=0){showPlace((place+1)%places.length);return;}
+    person=1-person;detail=false;tilt=0;angle=person?.46:-.18;portrait();
+  });
+  tap($('castZoom'),()=>{
+    if(detail){angle=person?.46:-.18;detail=false;}
+    zoom=!zoom;tilt=0;portrait();
+  });
+  tap($('castDetail'),()=>{
+    detail=!detail;zoom=false;tilt=0;
+    angle=detail?(person?.16:-1.23):(person?.46:-.18);
+    portrait();
+  });
+  tap($('spinLeft'),()=>turnActor(-.52));
+  tap($('spinRight'),()=>turnActor(.52));
+  tap($('castBack'),returnFromCast);
   function pauseMenu() {
     if(!state) return;
     const s=state, st=s.stage;
@@ -283,7 +349,9 @@
   function frame(timestamp) {
     if(mode!=='run') return;
     const elapsed=last?C.clamp((timestamp-last)/1000,0,.10):0;
-    last=timestamp;
+    // A browser may deliver the first RAF with a timestamp preceding audio startup.
+    // Do not turn that wait into a sudden forward step.
+    last=last?timestamp:Math.max(timestamp,performance.now());
     bank+=elapsed;
     while(bank>=1/120 && state.status==='playing') {
       C.step(state,1/120);
@@ -320,31 +388,40 @@
     Sound.start(index);
     cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);
   }
+  $('startBtn').addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button===0)Sound.unlock();
+  });
   $('startBtn').onclick=()=>start(bestNext());
-  // A synthetic click can be suppressed by the browser after a fast swipe.
-  // Handle a real finger release and suppress only the matching duplicate click.
+  // A swipe can suppress the compatibility click. Conversely a release that changes
+  // screens can make it land on an entirely different button at the same coordinates.
+  // Consume just this gesture in the capture phase, including across view changes.
+  let consumedTouch=null;
+  window.addEventListener('pointerdown',()=>{consumedTouch=null;},true);
+  window.addEventListener('click',e=>{
+    if(consumedTouch===null)return;
+    const duplicate=(e.pointerType==='touch'&&e.pointerId===consumedTouch) ||
+      (!e.pointerType&&e.detail>0&&e.sourceCapabilities?.firesTouchEvents!==false);
+    if(duplicate) {
+      consumedTouch=null;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  },true);
   function tap(btn,run) {
-    let held=null, lastTouch=null;
+    let held=null;
     btn.addEventListener('pointerdown',e=>{
-      if(e.pointerType==='touch'&&!btn.disabled) held=e.pointerId;
-      else lastTouch=null;
+      if(e.isPrimary&&e.pointerType==='touch'&&!btn.disabled)held=e.pointerId;
     });
     btn.addEventListener('pointercancel',()=>{held=null;});
     btn.addEventListener('pointerup',e=>{
       if(e.pointerId!==held)return;
       held=null;
       if(!btn.disabled && btn.contains(document.elementFromPoint(e.clientX,e.clientY))) {
-        lastTouch=e.pointerId;
+        consumedTouch=e.pointerId;
         run();
       }
     });
-    btn.addEventListener('click',e=>{
-      // AudioContext initialisation can delay a synthetic click more than half a second.
-      const duplicate=(e.pointerType==='touch' && e.pointerId===lastTouch) ||
-        (!e.pointerType && e.detail>0 && lastTouch!==null);
-      lastTouch=null;
-      if(!duplicate)run();
-    });
+    btn.addEventListener('click',()=>run());
   }
   tap($('pauseBtn'),pause);
   $('mapBtn').onclick=levels;
@@ -366,6 +443,7 @@
     if(mode==='cast') {
       if(code==='Escape')returnFromCast();
       if(code==='ArrowLeft'||code==='ArrowRight') turnActor(code==='ArrowLeft'?-.35:.35);
+      if((place>=0||detail) && (code==='ArrowUp'||code==='ArrowDown'))turnActor(0,code==='ArrowUp'?.117:-.117);
       return;
     }
     if(modal.open) {
@@ -389,7 +467,7 @@
     if(!point||e.pointerId!==point.id)return;
     const x=e.clientX-point.x,y=e.clientY-point.y;
     if(mode==='cast') {
-      if(x)turnActor(x*.012);
+      if(x||y&&(place>=0||detail))turnActor(x*.012,y*.006);
       point.x=e.clientX;point.y=e.clientY;
       return;
     }
@@ -416,6 +494,15 @@
     try {
       view=SummerScene.create(track);
       await view.ready;
+      if(!pending)text('loading','正在铺路…');
+      await new Promise(resolve=>setTimeout(resolve,32));
+      const requestedView=params.get('view');
+      const inspection=['haoge','huaqiang','market','ferry'].includes(requestedView);
+      if(!inspection||pending) {
+        await view.prepare(pending?.index??bestNext(),stage=>{
+          if(!pending)text('loading',stage);
+        });
+      }
       loaded=true;
       $('castBtn').disabled=false;
       $('loading').hidden=true;
@@ -423,7 +510,7 @@
         const requested=pending;pending=null;
         start(requested.index,requested.challenge);
         if(document.hidden)pause();
-      }
+      }else if(inspection)openCast(requestedView);
     } catch(err) {
       failed=true;homeLabel();
       text('loading',view?'角色加载失败，请重载或打开离线成品':'无法启动 3D，请使用支持 WebGL 的浏览器');

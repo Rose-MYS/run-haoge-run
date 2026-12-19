@@ -522,9 +522,10 @@ window.SummerArt = (function(T) {
   function dispose(objects) {
     const unique=new Set();
     for(const root of objects) root.traverse(o=>{
+      if(o.userData.reusable)return;
       if(o.geometry) unique.add(o.geometry);
       if(o.material && o.material!==faceMat) {
-        if(o.material.map) unique.add(o.material.map);
+        if(o.material.map&&!o.material.map.userData.reusable) unique.add(o.material.map);
         unique.add(o.material);
       }
     });

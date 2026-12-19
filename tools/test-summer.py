@@ -29,14 +29,38 @@ def test(source, touch, screens):
         errors = []
         requests = []
         page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("console", lambda msg: errors.append(msg.text[:300]) if msg.type == "error" else None)
         page.on("request", lambda r: requests.append(r.url[:120]) if r.url.startswith(("https:","http:")) else None)
         page.on("response", lambda r: errors.append(str(r.status)+" "+r.url[:110]) if r.status>=400 else None)
 
         def load():
             page.goto(url)
             page.wait_for_selector("#loading", state="hidden", timeout=45000)
-            assert page.evaluate("""()=>{const v=summerDebug.view;
+            assert page.evaluate("""()=>{
+              const v=summerDebug.view;
+              for(const [actor,driver,head] of [[v.player.actor,'HaogeReviewed','Hao • face'],
+                   [v.chaser.actor,'Huaqiang','Qiang • face']]) {
+                const rig=actor.userData,base=rig.model.getObjectByName(driver),face=rig.model.getObjectByName(head);
+                if(!rig.tailored || !base?.isSkinnedMesh || base.visible || !face?.isSkinnedMesh ||
+                   !face.visible || face.skeleton!==base.skeleton ||
+                   face.geometry.attributes.position.count<15000 || !face.material.map?.image)return false;
+                let surfaces=0;
+                rig.model.traverse(m=>{
+                  if(!m.isSkinnedMesh || !m.visible || m.skeleton!==base.skeleton)return;
+                  surfaces++;
+                  const geo=m.geometry,attrs=geo.attributes;
+                  for(const [name,attr] of Object.entries(attrs)){
+                    if(attr.count!==attrs.position.count || attr.array.some(x=>!Number.isFinite(x)))
+                      throw Error(m.name+' invalid attribute '+name);
+                  }
+                  if(geo.index.array.some(i=>i>=attrs.position.count) ||
+                    attrs.skinIndex.array.some(i=>i>=base.skeleton.bones.length))throw Error('Invalid topology '+m.name);
+                });
+                if(surfaces<8)return false;
+              }
               return v.player.actor.userData.isPureGLB && v.chaser.actor.userData.refinedChaser &&
+                v.renderer.shadowMap.enabled && !!v.player.holder.getObjectByName('Gold link watch • indices and hands') &&
+                !!v.chaser.holder.getObjectByName('Rider • sculpted grip') &&
                 !!v.chaser.holder.getObjectByName('ScooterJiaE7168')}""")
             page.evaluate("""()=>{
               const v=summerDebug.view, render=v.renderer.render;
@@ -91,10 +115,39 @@ def test(source, touch, screens):
         click("#spinRight")
         click("#castZoom")
         shot("cast-hao")
+        click("#castDetail")
+        shot("cast-watch")
+        click("#castZoom")
         click("#castOther")
         assert page.locator("#castName").inner_text()=="刘华强"
         click("#castZoom")
         shot("cast-hua")
+        click("#castZoom")
+        shot("cast-hua-close")
+        click("#castDetail")
+        shot("cast-scooter")
+        click("#spinLeft")
+        click("#placesTab")
+        for n, title in enumerate(("郝哥瓜摊","修车铺","大碗面馆","手推车","送货车","末班渡轮")):
+            assert page.locator("#castName").inner_text()==title, (title,page.locator("#castName").inner_text(),errors)
+            assert page.locator("#placeSteps button").nth(n).get_attribute("aria-pressed")=="true"
+            assert page.evaluate("""()=>{const r=summerDebug.view.renderer;
+              return r.info.render.triangles>1000 && r.getContext().getError()===0}""")
+            shot(f"place-{n}")
+            click("#castZoom")
+            assert page.locator("#castZoom").inner_text()=="全景"
+            if n in (0,2,5):
+                shot(f"place-{n}-near")
+            if touch:
+                swipe("L")
+            else:
+                page.keyboard.press("ArrowRight")
+                page.keyboard.press("ArrowUp")
+            click("#castOther")
+        click("#placeSteps button:nth-child(4)")
+        assert page.locator("#castName").inner_text()=="手推车"
+        click("#peopleTab")
+        assert page.locator("#castName").inner_text()=="刘华强" and page.evaluate("summerDebug.state===null")
         click("#castBack")
         click("#homeTools .sound")
         assert page.evaluate("summerDebug.book.muted")
@@ -109,6 +162,9 @@ def test(source, touch, screens):
         click("#close")
         click("#startBtn")
         advance(4)
+        assert page.evaluate("""()=>{ const v=summerDebug.view;
+          return !!v.scene.getObjectByName('郝哥瓜摊') && !!v.scene.getObjectByName('行人回头') &&
+            !!v.scene.getObjectByName('棚顶捷径') && v.renderer.getContext().getError()===0;}""")
         shot("launch")
         press("U")
         advance(6)
@@ -172,6 +228,10 @@ def test(source, touch, screens):
             assert summary[0]=="complete" and summary[6]==3, summary
             assert summary[1]==([-1,1,-1][i] if touch else [1,-1,1][i]), summary
             assert summary[4]>=1 and summary[5]==i+2, summary
+            if i:
+                assert page.evaluate("""()=>{const v=summerDebug.view;
+                  return !!v.scene.getObjectByName('东江 • 水面')?.material.uniforms.clock.value &&
+                    !!v.scene.getObjectByName('江面渡轮') && v.renderer.getContext().getError()===0;}""")
             print(i+1, summary, flush=True)
             shot(f"result-{i+1}")
             if i==0:

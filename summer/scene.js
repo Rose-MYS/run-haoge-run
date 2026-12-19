@@ -1,8 +1,9 @@
 /* Perspective chase camera, shared skinned cast, and the three independent street sets. */
-window.SummerScene = (function(T,C,A) {
+window.SummerScene = (function(T,C,A,D) {
   'use strict';
   const {path,clamp,ease,LANE} = C;
   const {group,Batch,rgb,random} = A;
+  const River=SummerRiver;
   function place(obj,p) {
     obj.position.set(p.x,p.y,p.z);
     obj.rotation.y=-p.angle;
@@ -27,43 +28,27 @@ window.SummerScene = (function(T,C,A) {
     geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     geo.setIndex(idx);
+    geo.computeVertexNormals();
     const mesh = new T.Mesh(geo,material);
+    mesh.receiveShadow=true;
     g.add(mesh);
   }
-  function pavedSurface(st,i,road) {
-    const plain=hex=> new T.MeshBasicMaterial({color:rgb(hex),side:T.DoubleSide});
-    function asphalt(hard) {
-      const tex=A.surface(i,hard);
-      tex.wrapT=T.RepeatWrapping;
-      return new T.MeshBasicMaterial({map:tex,side:T.DoubleSide});
-    }
-    const mat=asphalt(false), hard=asphalt(true);
+  function pavedSurface(st,i,road,scenery) {
+    const plain=hex=> new T.MeshLambertMaterial({color:rgb(hex),side:T.DoubleSide});
+    const asphalt=type=>new T.MeshLambertMaterial({map:D.pavement(i,type),side:T.DoubleSide});
+    const mat=asphalt('road'),hard=asphalt('wood'),walk=asphalt('walk');
     const curb=plain([0xf4d39f,0xe7a56b,0x8983a0][i]);
-    const paving=A.canvas(256,256,(c,w,h)=>{
-      const r=random(19);
-      c.fillStyle=['#918379','#915865','#302e50'][i];c.fillRect(0,0,w,h);
-      for(let k=0;k<8;k++) for(let j=-1;j<4;j++) {
-        c.fillStyle=['#d6c5a8','#da9780','#605678'][i]; c.globalAlpha=.8+r()*.19;
-        c.fillRect(64*j+(k%2)*32,32*k,63.15,31.1);
-      }
-      c.globalAlpha=1;
-      const grad=c.createLinearGradient(0,0,w,0);
-      grad.addColorStop(0,'#10214300');grad.addColorStop(1,'#0a103449');
-      c.fillStyle=grad;c.fillRect(0,0,256,256);
-    });
-    paving.wrapT=T.RepeatWrapping;
-    const walk=new T.MeshBasicMaterial({map:paving,side:T.DoubleSide});
     const wall=plain([0x806967,0x874e43,0x353458][i]);
     const rail=plain(i===2?0xff863e:0xffd669),post=plain(0x50455c);
     const foam=plain(0xffeecc);
     const masonry=A.brick(i);
     masonry.wrapS=T.RepeatWrapping;
-    const fence=new T.MeshBasicMaterial({map:masonry,side:T.DoubleSide});
+    const fence=new T.MeshLambertMaterial({map:masonry,side:T.DoubleSide});
     const tiles=plain(0x3b425a);
-    const grass=plain([0x739e66,0xd68043,0x3d4068][i]);
+    const grass=plain([0x948779,0xa36d52,0x484664][i]);
     if(i===2) {
       // The short run of quayside shops extends past the rail, on a solid wharf.
-      ribbon(road,st,wall,505,682,0,6.2,12.8,.07,.07);
+      ribbon(road,st,walk,505,682,0,6.2,12.8,.07,.07,6);
       ribbon(road,st,wall,505,682,0,12.77,12.77,.07,-6);
       const pier=new Batch(2);
       for(const d of [505,682]) pier.box(0x483d54,...sample(st,d,0,9.31,-2.75),6.98,5.57,.41);
@@ -77,7 +62,7 @@ window.SummerScene = (function(T,C,A) {
       for(const side of [-1,1]) {
         const inside=arm && side!==arm;
         const start=inside?a+17:a, end=inside?b-17:b;
-        const edge=arm?3.86:6.3;
+        const edge=arm?3.86:i!==0&&side===1?6.3:7.55;
         ribbon(road,st,curb,start,end,arm,side*3.25,side*3.38,lift,.105);
         ribbon(road,st,walk,start,end,arm,side*3.38,side*edge,.105,.105,arm?1.4:3.5);
         ribbon(road,st,wall,start,end,arm,side*edge,side*edge,.106,-8);
@@ -89,9 +74,13 @@ window.SummerScene = (function(T,C,A) {
           ribbon(road,st,rail,start,end,arm,x-.064,x+.064,.88);
           ribbon(road,st,post,start,end,arm,x,x,.88,.71);
           ribbon(road,st,curb,start,end,arm,x,x,.52,.43);
-          const rails=new Batch();
-          for(let d=start;d<end;d+=3) rails.box(0x584254,...sample(st,d,arm,x,.45),.105,.9,.125);
-          rails.mesh(road);
+          for(let k=start;k<end;k+=39) {
+            const stop=Math.min(k+39,end);
+            if(stop-k<1)continue;
+            const railing=River.rail(st,k,stop,arm,side,i);
+            road.add(railing);
+            scenery.push({d:stop,model:railing,detail:[],limit:117});
+          }
         }
       }
     });
@@ -116,19 +105,17 @@ window.SummerScene = (function(T,C,A) {
       }
     }
     chevrons.mesh(road);
-    const ground=new T.Mesh(new T.PlaneGeometry(330,st.length+220),plain([0xb49375,0xd98868,0x293263][i]));
-    ground.rotation.x=-Math.PI/2;
-    ground.position.set(0,-4.35,-st.length*.5);
-    road.add(ground);
-    if(i!==0) {
-      const water=new Batch(),r=random(121);
-      for(let d=0; d<st.length+65;d+=2) {
-        for(let k=0;k<6;k++) water.box(k%3===0?0xffc16f:i===2?0x6f73ac:0xffab70,
-          path(st,d,0).x+4+36*r(),-4.23,-d+r(),.3+3*r(),.03,.06+r()*.19);
-      }
-      water.mesh(road);
+    road.add(River.bridge(st,i));
+    if(i===0) {
+      const ground=new T.Mesh(new T.PlaneGeometry(330,st.length+220),plain(0xb49375));
+      ground.rotation.x=-Math.PI/2;
+      ground.position.set(0,-4.35,-st.length*.5);
+      road.add(ground);
+    } else {
+      road.add(River.water(st,i));
     }
   }
+
 
   function buildDistrict(st,i,world) {
     const scenery=[];
@@ -138,43 +125,55 @@ window.SummerScene = (function(T,C,A) {
       model.rotation.y+=turn;
       model.visible=false;
       world.add(model);
-      scenery.push({d,model});
+      const detail=[];
+      let head=null;
+      model.traverse(o=>{
+        if(o.userData.near)detail.push(o);
+        if(o.name==='行人回头')head=o;
+      });
+      scenery.push({d,model,detail,head,limit:head?32:103});
       return model;
     }
-    pavedSurface(st,i,world);
-    const shops=Array.from({length:6},(_,j)=>A.shop(i,j));
-    const trees=[0,1,2].map(j=>A.tree(i,j)),pole=A.pole(i);
-    const flags=[0,1].map(j=>A.festoon(i,j));
+    pavedSurface(st,i,world,scenery);
+    const shops=Array.from({length:8},(_,j)=>D.shop(i,j));
+    const counter=i===0?D.shop(0,0,true):null;
+    const houses=Array.from({length:5},(_,j)=>D.laneHouse(i,j));
+    const trees=[0,1,2].map(j=>D.tree(i,j)),drain=D.drain();
+    const flags=[0,1].map(j=>D.festoon(i,j));
     const r=random(48635+i);
     const f=st.fork;
     const nearBend=d=>st.turns.some(([at])=>d>at-6&&d<at+44);
     const span=d=>d>f-3 && d<f+149;
     for(const side of [-1,1]) {
+      const pole=D.pole(i,side);
       let prevPole=null;
       const wires=new Batch();
       const streetside=-side*Math.PI/2;
       for(let j=0,d=-14;d<st.length+46;j++,d+=8.74) {
         const arm=span(d)?side:0;
         if((i===0||side<0|| (i===2&&d>510&&d<675)) && !nearBend(d)) {
-          add(shops[(Math.floor(r()*5)+j)%6].clone(),d,arm,side*(arm?7.41:6.87),.04,streetside);
-        } else if(side>0&&i!==0) {
-          const skyline=new Batch(i);
-          const h=4+r()*16, w=7.6+r()*5;
-          skyline.box(i===1?0xc7785d:0x283660,0,h/2-3,0,w,h+3,8.9);
-          for(let l=0;l<3;l++) for(let k=0;k<h*.5;k++) {
-            if(r()>.34) skyline.box(i===2?0xffdd7b:0x714954,(l-1)*2,k*1.8,4.5,1.2,.8,.08);
+          // This row repeats after 13 blocks. Offset the opposite pavement by half a block.
+          const block=(j+(side===1?7:2)+i*4)%13;
+          const slot=[0,10,3,5,9,2,12,4,1,11,6,7,8][block];
+          const featured=counter&&side===-1&&[2,23,47].includes(j);
+          const model=(featured?counter:slot<8?shops[slot]:houses[slot-8]).clone();
+          add(model,d,arm,side*(arm?7.41:6.87),.04,streetside);
+          if(!arm && !featured && j%2===(side===1?0:1)) {
+            const kind=slot===9?'mechanic':['aunt','elder','commuter','mechanic'][Math.floor(j/2)%4];
+            const shopper=add(D.resident(kind),d-.69,0,side*4.064,.11,streetside+.32*side);
+            shopper.scale.setScalar(.91+r()*.098);
           }
-          add(skyline.mesh(),d,arm,side*(28+r()*7),0,streetside);
+          if(j%2)add(drain.clone(),d-2.3,arm,side*2.96,.003);
         }
         if(!nearBend(d) && (r()>.57||j===1) && (!i || side<0)) {
           const o=add(trees[j%3].clone(),d+3.33,arm,side*(arm?5:4.33),0);
           o.scale.setScalar(.8+r()*.44);
         } else if(j%2===0 && !nearBend(d)) {
-          add(pole.clone(),d,arm,side*4.43,0);
+          add(pole.clone(),d+2.884,arm,side*4.43,0);
           if(prevPole && d-prevPole.d<39 && prevPole.arm===arm) {
             for(const offset of [-.72,0,.72]) {
               const x=side*4.43+offset;
-              const src=sample(st,prevPole.d,arm,x,8.04),dest=sample(st,d,arm,x,8.04);
+              const src=sample(st,prevPole.d+2.884,arm,x,8.04),dest=sample(st,d+2.884,arm,x,8.04);
               const wire=(n,dy)=>src.map((a,j)=>a+(dest[j]-a)*n/8+(j===1?dy-.71*Math.sin(n*Math.PI/8):0));
               for(let k=0;k<8;k++) {
                 wires.face(0x24293e,1,wire(k,0),wire(k+1,0),wire(k+1,.032),wire(k,.032));
@@ -187,14 +186,25 @@ window.SummerScene = (function(T,C,A) {
       if(wires.pos.length) wires.mesh(world);
     }
     if(i!==0) {
-      const boat=A.ferry(i);
+      const banks=[0,1,2,3].map(k=>River.quay(i,k));
+      for(let d=-3,k=0;d<st.length+92;d+=34.38,k++){
+        const model=add(banks[k%4].clone(),d,0,0,0,0);
+        // Keep the far bank upriver of the entire switchback, including both decks.
+        const x=Math.max(...[-24,-12,0,12,24].map(a=>path(st,d+a).x));
+        model.position.set(x+44,River.sea,-d);
+        model.rotation.y=-Math.PI/2;
+        scenery.at(-1).limit=106;
+      }
+      const boat=D.ferry(i);
       for(let d=29;d<st.length;d+=93) {
         if(nearBend(d)||span(d)||(i===2 && d>500 && d<686)) continue;
         const vessel=add(boat.clone(),d,0,15,0,-.15);
-        vessel.position.y=-4.18;
+        vessel.position.y=River.sea;
+        vessel.userData.afloat=true;
       }
       const arrival=add(boat.clone(),st.length+8,0,13,0,-.2);
-      arrival.position.y=-4.17;
+      arrival.position.y=River.sea;
+      arrival.userData.afloat=true;
       arrival.scale.setScalar(1.44);
     }
     // High curved corners need a deeper row of foliage to avoid clipping the camera.
@@ -204,7 +214,7 @@ window.SummerScene = (function(T,C,A) {
         for(let k=0;k<9;k++) {
           add(trees[k%3].clone(),d-4+k*5.9,0,side*(k%2?4.98:7.45),0)
             .scale.setScalar(.86+.32*r());
-          if(k%2===0) add(shops[(k+i)%6].clone(),d+k*5.9,0,side*11.57,0,-side*Math.PI/2);
+          if(k%2===0) add(houses[(k+i)%5].clone(),d+k*5.9,0,side*11.57,0,-side*Math.PI/2);
         }
       }
       if(i===0) {
@@ -243,7 +253,8 @@ window.SummerScene = (function(T,C,A) {
       const shrub=add(trees[n%3].clone(),f+21+n*7.3,0,Math.sin(n)*.94,-3.2);
       shrub.scale.setScalar(.74+r()*.43);
     }
-    add(A.gate(st,i),st.length+1);
+    if(i===0)add(D.gate({exit:'东街瓜市'},0),-6,0,0,0,Math.PI);
+    add(D.gate(st,i),st.length+1);
     return scenery;
   }
   function attach(kind) {
@@ -251,57 +262,11 @@ window.SummerScene = (function(T,C,A) {
     const ready=new Promise((resolve,reject)=>{
       RunnerModels.loadRunner(actor,kind,{height:kind==='haoge'?2.12:2.19,onSettled:ok=>{
         if(!ok) {reject(new Error(kind)); return;}
-        const u=actor.userData;
-        if(u.setKnifeVisible) u.setKnifeVisible(false);
-        const watch=u.model.getObjectByName('LeftHand')?.userData.haogeWatchGroup;
-        if(watch) {
-          watch.scale.set(1.09,1.08,1.09);
-          watch.position.y=-.015;
-          watch.rotation.y=Math.PI;
-          watch.traverse(m=>{
-            if(!m.material) return;
-            m.material.color.setRGB(.91,.49,.075);
-            m.material.metalness=.31;
-            m.material.roughness=.36;
-          });
-          const links=new Batch();
-          for(let i=0;i<16;i++) {
-            const a=i*Math.PI/8;
-            links.box(i%2?0xd68722:0xffc955,Math.sin(a)*.046,0,Math.cos(a)*.046,.015,.026,.015);
-          }
-          links.mesh(watch);
-          const [band,bezel,dial]=watch.children;
-          band.scale.setScalar(.88);
-          bezel.scale.setScalar(1.33);bezel.position.z=.057;
-          dial.scale.setScalar(1.36);dial.position.z=.061;dial.material.color.setRGB(.43,.24,.08);
-        }
-        actor.traverse(o=>{
-          if(!o.isSkinnedMesh) return;
-          // Keep the original clothing and faces. A coloured rim separates the two dark coats from the road.
-          o.material.roughness=.84; o.material.metalness=.015;
-          o.material.onBeforeCompile=shader=>{
-            // Sample in bind space so a UV seam on the coat and the shoe treatment
-            // follow the skeleton exactly, even during a roll or a high double jump.
-            const point='varying vec3 bindPoint;\n';
-            shader.vertexShader=point+shader.vertexShader.replace('#include <begin_vertex>',
-              '#include <begin_vertex>\nbindPoint=position;');
-            shader.fragmentShader=point+shader.fragmentShader.replace('#include <map_fragment>',`
-              #include <map_fragment>
-              float coat = smoothstep(.045,.09,-bindPoint.z)*smoothstep(.75,.91,bindPoint.y)*(1.-smoothstep(1.35,1.47,bindPoint.y));
-              diffuseColor.rgb = mix(diffuseColor.rgb,min(diffuseColor.rgb,vec3(.024,.035,.053)),coat);
-              float trousers = 1.-smoothstep(.62,.80,bindPoint.y);
-              diffuseColor.rgb *= mix(vec3(1.),vec3(.44,.48,.58),trousers);
-              diffuseColor.rgb *= mix(vec3(.21,.22,.25),vec3(1.),smoothstep(.095,.14,bindPoint.y));
-            `).replace('#include <output_fragment>',`
-              float rim=1.0-clamp(dot(normalize(vViewPosition), normal),0.,1.);
-              outgoingLight += vec3(.17,.24,.33)*pow(rim,3.5) + vec3(.003,.004,.008);
-              outgoingLight /= (1.+outgoingLight*.48);
-              #include <output_fragment>`);
-          };
-        });
-        actor.rotation.y=Math.PI;
-        RunnerAnim.play(actor,'run');
-        resolve();
+        SummerTailor.dress(actor,kind).then(()=>{
+          actor.rotation.y=Math.PI;
+          RunnerAnim.play(actor,'run');
+          resolve();
+        }).catch(reject);
       }});
     });
     return {holder,actor,ready};
@@ -337,26 +302,63 @@ window.SummerScene = (function(T,C,A) {
     }
   }
 
+  function numberPlate(front) {
+    const texture=A.canvas(front?876:474,front?240:382,(c,w,h)=>{
+      const g=c.createLinearGradient(0,0,0,h);
+      g.addColorStop(0,'#ffe372');g.addColorStop(.51,'#ffce32');g.addColorStop(1,'#e99713');
+      c.fillStyle=g;c.fillRect(0,0,w,h);
+      c.strokeStyle='#2b231b';c.lineWidth=7;
+      c.strokeRect(10,10,w-20,h-20);
+      c.textBaseline='middle';c.textAlign='center';
+      c.shadowColor='#fff2b8';c.shadowOffsetY=3;
+      c.font='bold '+(front?165:138)+'px "Microsoft YaHei",Arial,sans-serif';c.fillStyle='#1f1d1a';
+      if(front)c.fillText('冀A·E7168',w*.5,.525*h,w-101);
+      else{
+        c.fillText('冀 A',w*.5,106,w-169);
+        c.fillText('E7168',w*.5,272,w-53);
+      }
+      const r=random(612);
+      c.shadowOffsetY=0;
+      for(let j=0;j<3100;j++) {
+        c.fillStyle=r()<.5?'#7d430926':'#ffe89836';
+        c.fillRect(r()*w,r()*h,r()*3,r()*3);
+      }
+    });
+    texture.flipY=false;
+    return texture;
+  }
   async function bike(holder) {
     const src='assets/models/scooter-jia-e7168.glb';
     const load=new T.GLTFLoader();
     try {
-      let gltf;
-      if(src.startsWith('data:')) {
-        const zipped=await fetch(src);
-        const bytes=await new Response(zipped.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-        gltf=await load.parseAsync(bytes,'');
-      } else gltf=await load.loadAsync(src);
+      const gltf=await load.loadAsync(window.SUMMER_OBJECTS?.[src]||src);
       const model=gltf.scene;
       model.scale.setScalar(1.13);
       model.position.z=-.042;
       model.rotation.y=Math.PI;
-      // Avoid an extra transmission pass to draw the headlight.
+      // All opaque scooter finishes share one material layout. Retain the authored
+      // clear coat and specular levels but avoid an extra transmission pass.
+      const neutral=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1);
+      neutral.needsUpdate=true;
+      const finishes=new Map();
       model.traverse(o=>{
-        if(o.material && o.material.transmission) {
-          o.material.transmission=0;
-          o.material.opacity=.38; o.material.transparent=true;
+        if(!o.isMesh)return;
+        o.castShadow=o.receiveShadow=true;
+        const source=o.material;
+        if(!finishes.has(source)){
+          const m=source.isMeshPhysicalMaterial?source:new T.MeshPhysicalMaterial({
+            color:source.color,side:source.side,roughness:source.roughness,metalness:source.metalness,
+            map:source.map,emissive:source.emissive,name:source.name
+          });
+          if(m.name.endsWith('yellow registration'))m.map=numberPlate(m.name.startsWith('Front'));
+          if(!m.map)m.map=neutral;
+          if(!m.clearcoat)m.clearcoat=.001;
+          if(m.transmission) {
+            m.transmission=0;m.opacity=.38;m.transparent=true;m.side=T.FrontSide;
+          }
+          finishes.set(source,m);
         }
+        o.material=finishes.get(source);
       });
       holder.add(model);
       return [model.getObjectByName('WheelFront'),model.getObjectByName('WheelRear')].filter(Boolean);
@@ -394,21 +396,42 @@ window.SummerScene = (function(T,C,A) {
   function create(canvas) {
     const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
     renderer.outputEncoding=T.sRGBEncoding;
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=T.PCFSoftShadowMap;
     const scene=new T.Scene(), camera=new T.PerspectiveCamera(53,1,.09,158);
     const sun=new T.DirectionalLight(0xffedcb,1.06);
-    sun.position.set(5,9,4);
+    sun.castShadow=true;
+    const shadowSize=Math.min(renderer.capabilities.maxTextureSize,innerWidth<760?1024:2048);
+    sun.shadow.mapSize.set(shadowSize,shadowSize);
+    Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:.5,far:79});
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias=-.00024;
+    sun.shadow.normalBias=.022;
     const hemi=new T.HemisphereLight(0xf0fcff,0xffb595,.74);
     const rim=new T.DirectionalLight(0xffe594,1.17);
     rim.position.set(-3,4,-6);
-    scene.add(hemi,sun,rim);
+    scene.add(hemi,sun,sun.target,rim);
+    const lightOffset=new T.Vector3();
+    function lightAt(p,portrait=false) {
+      sun.target.position.set(p.x,p.y+1.5,p.z);
+      if(portrait)lightOffset.set(7,14,-16);
+      else if(shown===1)lightOffset.set(14,14,-15);
+      else lightOffset.set(13,21,10);
+      sun.position.copy(sun.target.position).add(lightOffset);
+      sun.intensity=portrait?1.14:[1.19,1.57,.93][shown];
+      hemi.intensity=portrait?.88:[.77,.78,.64][shown];
+      rim.intensity=portrait?.93:[.68,.72,.96][shown];
+      rim.position.set(-7,6,portrait?7:shown===1?7:-6);
+    }
     const player=attach('haoge'), chaser=attach('huaqiang');
     scene.add(player.holder,chaser.holder);
     let wheels=[];
-    const ready=Promise.all([player.ready,chaser.ready,bike(chaser.holder)]).then(([, , pair])=>{
+    const ready=Promise.all([player.ready,chaser.ready,bike(chaser.holder),D.ready]).then(([, , pair])=>{
       wheels=pair;
       RunnerAnim.freeze(chaser.actor);
       chaser.actor.position.y=-.10;
       ride(chaser.actor.userData,0);
+      SummerTailor.grip(chaser.holder);
     });
     function ride(u,headYaw) {
       u.applyScooterRidePose({mount:1,headYaw});
@@ -469,7 +492,7 @@ window.SummerScene = (function(T,C,A) {
       mesh.visible=false; scene.add(mesh);
       particles.push({mesh,t:0});
     }
-    let next=0,world,shown=-1,scenery=[],gap=1.6,rideX=-1.83;
+    let next=0,world,river,shown=-1,scenery=[],gap=1.6,rideX=-1.83;
     function load(s) {
       player.holder.visible=true;
       gap=1.6;rideX=-1.83;
@@ -483,12 +506,15 @@ window.SummerScene = (function(T,C,A) {
       }
       shown=s.index;
       world=group(scene);
-      scene.background=A.sky(shown);
+      scene.background=D.sky(shown);
       cropSky();
-      scene.fog=new T.Fog(rgb([0xffedce,0xffb184,0x51447f][shown]),18,78);
-      sun.color.copy(rgb([0xfff0d6,0xffd58e,0xffc1a9][shown]));
-      rim.color.copy(rgb([0xffe489,0xff9958,0x90dcff][shown]));
+      scene.fog=new T.Fog(new T.Color([0xcfdcd7,0xe39888,0x404379][shown]),19,shown?114:106);
+      sun.color.copy(rgb([0xffeed5,0xffc386,0xffb48a][shown]));
+      hemi.color.copy(rgb([0xdcebff,0xffe6de,0xa4baff][shown]));
+      hemi.groundColor.copy(rgb([0xffcaac,0xffb78e,0xd7809f][shown]));
+      rim.color.copy(rgb([0xffedca,0xffb788,0x81baff][shown]));
       scenery=buildDistrict(s.stage,shown,world);
+      river=world.getObjectByName('东江 • 水面');
     }
     function particle(s,x,y,z,kind) {
       const p=particles[next++%particles.length], m=p.mesh;
@@ -509,6 +535,10 @@ window.SummerScene = (function(T,C,A) {
       const n=e.type==='slice'?5:e.type==='cut'?32:17;
       for(let i=0;i<n;i++) particle(s,p.x,p.y+(pickup?o.y:.3),p.z,set[i%set.length]);
     }
+    function template(k){
+      if(!pools[k]){pools[k]=[];templates[k]=D.item(k);}
+      return templates[k];
+    }
     function drawItems(s) {
       const used={};
       for(const o of s.stage.items) {
@@ -518,7 +548,7 @@ window.SummerScene = (function(T,C,A) {
         const k=o.kind;
         const fruit=k==='gold'||k==='slice'||k==='cut';
         if(s.picked.has(o) && (fruit || s.dash || s.hurt || dz<-.38)) continue;
-        if(!pools[k]) {pools[k]=[];templates[k]=A.item(k);}
+        template(k);
         const index=used[k]||0;
         used[k]=index+1;
         let carrier=pools[k][index];
@@ -532,6 +562,10 @@ window.SummerScene = (function(T,C,A) {
         const p=path(s.stage,o.d,o.arm,C.lateral(o,s.d));
         place(carrier,p);
         const visual=carrier.children[0];
+        if(k==='cart'){
+          const axles=visual.getObjectByName('Handcart wheels');
+          axles.rotation.z=-(C.lateral(o,s.d)-3.9*o.lane)/.404;
+        }
         if(fruit) {
           visual.position.y=(k==='cut'?.60:o.y)+.065*Math.sin(s.time*5+o.d*.21);
           visual.rotation.y=.22*Math.sin(s.time*3.8+o.d*.14);
@@ -561,9 +595,37 @@ window.SummerScene = (function(T,C,A) {
       sky.offset.x=(1-fraction)*(shown===1?.35:.58);
     }
     resize();
+    function showStreet(d,t,range=103) {
+      D.breeze.value=t;
+      if(river)river.material.uniforms.clock.value=t;
+      for(const prop of scenery) {
+        const dz=prop.d-d;
+        prop.model.visible=dz>-15&&dz<Math.min(range+(prop.limit>90?34:0),prop.limit);
+        if(!prop.model.visible)continue;
+        if(prop.model.userData.afloat) {
+          prop.model.position.y=River.sea+.071*Math.sin(t*1.47+prop.d);
+          prop.model.rotation.z=.019*Math.sin(t*1.068+.1*prop.d);
+        }
+        for(const mesh of prop.detail)mesh.visible=dz<mesh.userData.near;
+        if(prop.head) {
+          prop.head.rotation.y=Math.sign(prop.model.rotation.y)*clamp(.32-Math.atan2(dz,5),-.78,.78);
+          prop.head.rotation.x=.083+.056*Math.sin(2.9*t+prop.d);
+        }
+      }
+    }
+    let racing=null;
+    function detailAtChaseDistance(playing){
+      if(racing===playing)return;
+      racing=playing;
+      for(const {actor} of [player,chaser])actor.userData.model.traverse(mesh=>SummerGeometry.raceDetail(mesh,playing));
+    }
     function draw(s,dt) {
+      detailAtChaseDistance(true);
       const st=s.stage,d=s.d;
-      for(const prop of scenery) prop.model.visible=prop.d>d-20 && prop.d<d+84;
+      player.actor.userData.blink(0);
+      chaser.actor.userData.blink(0);
+      scene.background.repeat.y=1;scene.background.offset.y=0;
+      showStreet(d,s.time);
       drawItems(s);
       const p=path(st,d,s.arm,s.x);
       place(player.holder,p);
@@ -581,7 +643,11 @@ window.SummerScene = (function(T,C,A) {
       // Scooter stays behind the physical player and to one side, never over the sightline.
       const target=s.dash?9:s.hearts===1?1.84:s.hearts===2?2.82:6.65;
       gap+=(target-gap)*Math.min(1,dt*(s.time<.96?.08:2.3));
-      rideX+=((s.x<-.73?1.71:-1.71)-rideX)*Math.min(1,dt*2.8);
+      const side=s.x<-.73?1:-1;
+      const narrow=camera.aspect<.8;
+      const halfWidth=(6.24-gap)*Math.tan(camera.fov*Math.PI/360)*camera.aspect;
+      const desired=narrow?s.x*.51+side*clamp(halfWidth-.61,.82,1.71):side*1.71;
+      rideX+=(desired-rideX)*(s.time<.075?1:Math.min(1,dt*2.8));
       const chase=path(st,d-gap,s.arm,rideX);
       place(chaser.holder,chase);
       ride(chaser.actor.userData,rideX*.22);
@@ -590,6 +656,7 @@ window.SummerScene = (function(T,C,A) {
       RunnerModels.update(dt);
       const follow=path(st,d,s.arm,s.x*(camera.aspect<.8?.51:.38));
       const ahead=path(st,d+7.8,s.arm,s.x*(camera.aspect<.8?.31:.10));
+      lightAt(ahead);
       const back=path(st,d-3,s.arm);
       const yaw=Math.atan2(ahead.x-back.x,back.z-ahead.z);
       const tall=camera.aspect<.80;
@@ -622,12 +689,15 @@ window.SummerScene = (function(T,C,A) {
       }
       renderer.render(scene,camera);
     }
-    function portrait(index,angle,close) {
+    function portrait(index,angle,close,detail=false,tilt=0,clock=0) {
+      detailAtChaseDistance(false);
       const s=C.create(0);
       load(s);
-      for(const prop of scenery) prop.model.visible=prop.d>-16&&prop.d<45;
+      showStreet(5,0,38);
+      scene.background.repeat.y=.682;scene.background.offset.y=.318;
       for(const pool of Object.values(pools)) for(const carrier of pool) carrier.visible=false;
       const p=path(s.stage,22);
+      lightAt(p,true);
       player.holder.visible=!index;chaser.holder.visible=!!index;
       const holder=index?chaser.holder:player.holder;
       place(holder,p);
@@ -635,7 +705,11 @@ window.SummerScene = (function(T,C,A) {
       glow.visible=ring.visible=false;
       foot.visible=!index;
       foot.position.set(p.x,p.y+.035,p.z);
-      if(index) ride(chaser.actor.userData,.15);
+      const breath=Math.sin(1.83*clock),look=Math.sin(.89*clock);
+      const phase=clock%(index?4.316:3.844);
+      const blink=ease((phase-2.179)/.091)*ease((2.418-phase)/.123);
+      (index?chaser.actor:player.actor).userData.blink(blink);
+      if(index)ride(chaser.actor.userData,.15+.104*look);
       else {
         player.actor.rotation.set(0,Math.PI,0);
         const u=player.actor.userData;
@@ -643,26 +717,103 @@ window.SummerScene = (function(T,C,A) {
         RunnerAnim.freeze(player.actor);
         u.leftArm.rotation.set(-.18,0,.06);
         u.rightArm.rotation.set(-.12,0,-.091);
-        u.leftForeArm.rotation.set(-.48,0,-.16);
+        u.leftForeArm.rotation.set(-.48-.034*breath,0,-.16);
         u.rightForeArm.rotation.set(-.16,0,.01);
-        u.head.rotation.x=.07;
+        u.upperChest.rotation.x=.011*breath;
+        u.head.rotation.x=.07+.024*breath;
+        u.head.rotation.y=.089*look;
         u.groundPose=true;
       }
       RunnerModels.update(.02);
       const mobile=camera.aspect<.91;
-      const y=close?(mobile?1.61:1.58):1.02;
-      const z=close?2.18:3.55;
+      const y=close?(mobile?1.669:1.58):1.02;
+      const z=close?(mobile?2.32:2.18):3.55;
       camera.fov=close?(mobile?46:36):(mobile?60:47);
       camera.updateProjectionMatrix();
       camera.position.set(p.x,p.y+y+.07,p.z-z);
       camera.lookAt(p.x,p.y+y,p.z);
+      if(detail){
+        const target=new T.Vector3();
+        // SkinnedMesh refreshes its inverse bind transform in updateMatrixWorld.
+        holder.updateMatrixWorld(true);
+        if(index)holder.localToWorld(target.set(0,.932,-.763));
+        else {
+          // Centre the camera on the skinned dial rather than a fixed point in world space.
+          const watch=holder.getObjectByName('Gold link watch • indices and hands');
+          const j=watch.userData.dialPivot;
+          target.fromBufferAttribute(watch.geometry.attributes.position,j);
+          watch.boneTransform(j,target).applyMatrix4(watch.matrixWorld);
+        }
+        camera.fov=index?35:29;
+        const r=(index?1.76:.648)*(mobile?1.39:1),pitch=tilt+(index?.18:.235);
+        camera.position.copy(target).add(new T.Vector3(0,r*Math.sin(pitch),-r*Math.cos(pitch)));
+        camera.near=.023;
+        camera.lookAt(target);
+      }else camera.near=.09;
       // Offset the principal point, leaving space for the biography without tilting the model.
-      camera.setViewOffset(innerWidth,innerHeight,mobile?0:-innerWidth*.145,mobile?innerHeight*.13:0,innerWidth,innerHeight);
+      camera.setViewOffset(innerWidth,innerHeight,mobile?0:-innerWidth*(detail?.214:.145),mobile?innerHeight*.13:0,innerWidth,innerHeight);
       renderer.render(scene,camera);
       camera.clearViewOffset();
+      camera.near=.09;
       foot.visible=true;
     }
-    return {ready,load,draw,portrait,resize,effect,renderer,player,chaser,camera,scene};
+    async function prepare(index,progress) {
+      // Compile the actual skinned, shadow and background passes behind the cover.
+      // The temporary pose never touches the active run, record, audio or game clock.
+      const sample=C.create(index);
+      load(sample);
+      // Stagger the first shader links. Three r147 synchronously queries each
+      // program. Yield between groups so a queued start can still be signalled.
+      const delay=()=>new Promise(resolve=>setTimeout(resolve,16));
+      const lights=[sun,hemi,rim].map(o=>o.clone());
+      const warm=new T.Scene();
+      warm.add(...lights);
+      warm.fog=scene.fog;
+      function compile(root){
+        const batch=new T.Group(),unique=new Set();
+        root.traverseVisible(mesh=>{
+          if(!mesh.isMesh||unique.has(mesh.material))return;
+          unique.add(mesh.material);
+          const copy=mesh.isSkinnedMesh?new T.SkinnedMesh(mesh.geometry,mesh.material):new T.Mesh(mesh.geometry,mesh.material);
+          if(mesh.isSkinnedMesh)copy.skeleton=mesh.skeleton;
+          batch.add(copy);
+        });
+        warm.add(batch);
+        renderer.compile(warm,camera);
+        warm.remove(batch);
+      }
+      progress('郝哥收摊中…');
+      await delay();
+      compile(player.holder);
+      progress('华强发动了车…');
+      await delay();
+      compile(chaser.holder);
+      progress('街口集合…');
+      await delay();
+      showStreet(0,0,36);
+      compile(world);
+      await delay();
+      const streetItems=group();
+      for(const k of ['slice','gold','cut','box','jump','duck','cart','van'])
+        streetItems.add(template(k).clone());
+      for(const {half} of halves){
+        const opened=half.clone();opened.visible=true;streetItems.add(opened);
+      }
+      for(const acc of [ring,glow,particles[0].mesh]){
+        const part=acc.clone();part.visible=true;streetItems.add(part);
+      }
+      compile(streetItems);
+      await delay();
+      draw(sample,0);
+      await delay();
+      // The first pass allocates the shadow render target. Warm its actual depth
+      // and effect variants before input begins, then restore the starting pose.
+      sample.dash=.2;
+      draw(sample,0);
+      sample.dash=0;
+      draw(sample,0);
+    }
+    return {ready,prepare,load,draw,portrait,resize,effect,renderer,player,chaser,camera,scene};
   }
   return {create};
-})(THREE,SummerCourse,SummerArt);
+})(THREE,SummerCourse,SummerArt,SummerDistrict);

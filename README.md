@@ -4,7 +4,7 @@
 
 ## 怎么玩
 
-运行 `node tools/serve-dev.js` 并打开 [本地游戏](http://127.0.0.1:8787/index.html?campaign=1)。也可以把仓库完整下载到本机，用现代浏览器打开 `index.html`。右上角双人图标可以旋转、近看人物和踏板车。旧版分段与无尽游戏仍可通过 `classic.html?campaign=1` 和 `classic.html?campaign=0` 打开。
+运行 `node tools/serve-dev.js` 并打开 [本地游戏](http://127.0.0.1:8787/index.html?campaign=1)。也可以把仓库完整下载到本机，用现代浏览器打开 `index.html`。右上角双人图标可进入人物与街景。左右拖动旋转，点近看可查看脸部、衣领和袖口，金表与车头有特写。街景里可以上下拖动改变视角，近看瓜摊、修车铺、面馆、手推车、送货车和渡轮。旧版分段与无尽游戏仍可通过 `classic.html?campaign=1` 和 `classic.html?campaign=0` 打开。
 
 | 动作 | 键盘 | 触屏 |
 | --- | --- | --- |
@@ -17,10 +17,12 @@
 
 吃瓜片攒 1 格，收金瓜攒 3 格，滑铲劈整瓜攒 6 格。攒满 12 格就能发动保熟冲刺，冲过路障并吸取附近的瓜。红叉货车不能跳过。到站、无伤和收齐三颗金瓜各奖一星。成绩保存在当前浏览器。
 
+在地址后加 `?view=haoge`、`?view=huaqiang`、`?view=market` 或 `?view=ferry` 可直接查看模型。
+
 ## 开发与验证
 
 - `summer/course.js` 管理三关路线、两条分支、碰撞和计分。其余游戏脚本也在 `summer/` 下。
-- 角色复用已有 `assets/published/cast.js`、`js/models.js` 和 `js/animations.js`。Three.js 及加载器来自仓库内的 `js/vendor/`。见 [Three.js 许可](js/vendor/THREE-LICENSE.txt)。
+- `summer/tailor.js` 基于原有 24 关节骨架重新生成脸部、服装和配饰。`geometry.js` 负责曲面和网格精度，`district.js`、`market.js`、`river.js` 构建街区，`showcase.js` 展示同一套模型。入口加载 `assets/published/summer.js` 运行资源包，打包脚本读取已有 `assets/published/cast.js` 和场景模型。Three.js 及加载器来自仓库内的 `js/vendor/`。见 [Three.js 许可](js/vendor/THREE-LICENSE.txt)。
 - 打包使用新的输出文件名。浏览器测试需要 Python Playwright 和本机 Chrome。
 
 ```sh
@@ -28,6 +30,7 @@ node tools/build-single-file.js dist/summer.html --campaign
 node tools/test-summer-routes.js
 python tools/test-summer.py dist/summer.html
 python tools/test-summer.py dist/summer.html --touch
+python tools/test-summer-live.py dist/summer.html
 ```
 
 ## 旧版说明存档
