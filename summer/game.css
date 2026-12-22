@@ -41,7 +41,19 @@ h1 {width:100%;margin:0;line-height:0;transform:rotate(-1.5deg);animation:stamp 
 .round {width:clamp(43px,6.2vmin,68px);min-height:0;aspect-ratio:1;padding:0;border-radius:50%;font:1000 clamp(24px,3.8vmin,43px)/1 Arial,sans-serif;border-width:clamp(2.6px,.35vmin,4px);box-shadow:0 .34vmin 0 var(--ink)}
 .round svg {height:58%;width:58%}
 footer {position:absolute;bottom:var(--bottom);left:var(--left);right:var(--right);display:flex;align-items:center;justify-content:space-between;gap:14px;color:white;font-size:clamp(12px,1.7vh,18px);text-shadow:0 2px 2px #0b0f24,0 0 4px #0b0f24}
-footer a {color:white;text-decoration:none;background:#0e1e36b0;padding:7px 13px;border:1px solid #fff8;border-radius:22px}
+footer a,footer .ver-btn {color:white;text-decoration:none;background:#0e1e36b0;padding:7px 13px;min-height:0;border:1px solid #fff8;border-radius:22px;box-shadow:none;font-size:inherit;font-weight:800;text-shadow:none}
+@media (hover:hover) {
+  footer .ver-btn:not(:disabled):hover {transform:none;filter:none;box-shadow:none;color:var(--sun);background:#0e1e36e0;border-color:var(--sun)}
+}
+footer .ver-btn:not(:disabled):active {transform:translateY(1px);box-shadow:none}
+.ver-list .level {margin-top:12px;cursor:pointer;text-decoration:none;color:var(--ink)}
+.ver-list .level:first-child {margin-top:4px}
+.ver-list .level:nth-child(1) {background:#aef1df}
+.ver-list .level:nth-child(2) {background:#ffcd8a}
+.ver-list .level:nth-child(3) {background:#bfc8ff}
+.ver-list .ver-current {opacity:1;cursor:default}
+.ver-list .ver-badge {font-size:.66em;font-weight:900;background:var(--ink);color:var(--sun);padding:2px 8px;border-radius:99px;align-self:center;white-space:nowrap}
+.ver-list .ver-go {font-size:.78em;font-weight:900;align-self:center;white-space:nowrap}
 @keyframes stamp {from{opacity:0;transform:translateY(-12%) scale(1.16) rotate(-8deg)}}
 @media(min-aspect-ratio:21/10){
   #cover {background-position:center 30%}

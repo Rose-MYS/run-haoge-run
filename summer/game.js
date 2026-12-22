@@ -79,6 +79,19 @@
       '<p>手机上下左右滑，点路牌选路。电脑也支持 WASD，空格暂停，M 静音。</p>',
       [['知道了',done]],done);
   }
+  function versions() {
+    const items=[
+      {title:'夏日追逐篇 · 精修版',badge:'当前',desc:'三关分路、滑铲劈瓜、保熟冲刺、一命连跑与人物街景展台。',current:true},
+      {title:'原版 · 分段逃脱',href:'classic.html?campaign=1',desc:'三段写实街巷逃脱，含转弯大象路障、彩蛋图鉴与语音包。'},
+      {title:'原版 · 无尽模式',href:'classic.html?campaign=0',desc:'经典无尽跑酷，挑战华强追赶与最高分纪录。'}
+    ];
+    const html='<div class="ver-list">'+items.map(v=>v.current
+      ?'<div class="level ver-current" aria-current="true"><b>'+v.title+'</b><span class="ver-badge">'+v.badge+'</span><small>'+v.desc+'</small></div>'
+      :'<button type="button" class="level" data-href="'+v.href+'"><b>'+v.title+'</b><span class="ver-go">进入 ↗</span><small>'+v.desc+'</small></button>'
+    ).join('')+'</div>';
+    panel('versions','切换版本',html,[['关闭',close]],close);
+    for(const btn of document.querySelectorAll('[data-href]')) tap(btn,()=>{location.href=btn.dataset.href;});
+  }
   function levels() {
     const max=firstOpen(),stars=book.records.reduce((v,r)=>v+r.stars,0);
     const levels=C.stages.map((st,i)=>{
@@ -426,7 +439,8 @@
   tap($('pauseBtn'),pause);
   $('mapBtn').onclick=levels;
   $('helpBtn').onclick=help;
-  if(window.SUMMER_PACKED) $('classicLink').hidden=true;
+  if(window.SUMMER_PACKED) $('versionBtn').hidden=true;
+  else tap($('versionBtn'),versions);
   const act=key=>{if(mode==='run') C.input(state,key);};
   tap($('skill'),()=>act('dash'));
   tap($('goLeft'),()=>act('left'));
